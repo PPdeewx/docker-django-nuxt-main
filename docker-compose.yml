@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  mariadb:
+    image: mariadb:11.3
+    container_name: mariadb
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpass
+      MARIADB_DATABASE: devdb
+      MARIADB_USER: devuser
+      MARIADB_PASSWORD: devpass
+    volumes:
+      - ./mariadb:/var/lib/mysql
+    restart: unless-stopped
+
+  django:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: django
+    command: sh -c "python manage.py migrate && gunicorn backend.wsgi:application --bind 0.0.0.0:8000"
+    depends_on:
+      - mariadb
+    volumes:
+      - ./backend:/app
+    env_file:
+      - ./.env.prod
+    restart: unless-stopped
+
+  nuxt:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nuxt
+    command: npm run build && npm run start
+    volumes:
+      - ./frontend:/app
+    env_file:
+      - ./.env
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/conf:/etc/nginx/conf.d:ro
+      - ./backend/static:/app/static
+      - ./backend/media:/app/media
+    depends_on:
+      - django
+      - nuxt
+    restart: unless-stopped
